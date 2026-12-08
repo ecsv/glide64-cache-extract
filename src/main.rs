@@ -4,7 +4,8 @@
 //! Example usage:
 //! zcat MUPEN64PLUS.dat | glide64_cache_extract -vv -p MUPEN64PLUS > mupen64plus.tar
 
-use glide64_cache_extract::cli::{self, Command};
+use clap::Parser;
+use glide64_cache_extract::cli::Options;
 use std::fs::File;
 use std::io::{self, BufReader, BufWriter, Read, Write};
 use std::process::ExitCode;
@@ -15,21 +16,15 @@ fn report(msg: &str) {
 }
 
 fn main() -> ExitCode {
-    let mut args = std::env::args_os();
-    let cmd = args
-        .next()
-        .map(|a| a.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "glide64_cache_extract".into());
-
-    let opts = match cli::parse(args) {
-        Ok(Command::Run(opts)) => opts,
-        Ok(Command::Help) => {
-            let _ = io::stdout().write_all(cli::usage(&cmd).as_bytes());
-            return ExitCode::SUCCESS;
-        }
-        Err(msg) => {
-            report(&format!("{cmd}: {msg}\n{}", cli::usage(&cmd)));
-            return ExitCode::from(1);
+    let opts = match Options::try_parse() {
+        Ok(opts) => opts,
+        Err(e) => {
+            let _ = e.print();
+            return if e.use_stderr() {
+                ExitCode::from(1)
+            } else {
+                ExitCode::SUCCESS
+            };
         }
     };
 

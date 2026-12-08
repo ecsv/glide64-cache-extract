@@ -321,16 +321,22 @@ fn help_and_bad_options() {
     let out = run(&["--help"], &[]);
     assert!(out.status.success());
     assert!(String::from_utf8_lossy(&out.stdout).contains("Usage:"));
+    assert!(out.stderr.is_empty());
+
+    let out = run(&["-p"], &[]);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(out.stdout.is_empty());
+    assert!(stderr(&out).contains("a value is required for '--prefix <NAME>'"));
 
     let out = run(&["--bogus"], &[]);
     assert_eq!(out.status.code(), Some(1));
-    assert!(stderr(&out).contains("unrecognized option '--bogus'"));
+    assert!(stderr(&out).contains("unexpected argument '--bogus' found"));
     assert!(out.stdout.is_empty());
     assert_eq!(stderr(&out).matches("Usage:").count(), 1);
 
     let out = run(&["-t", "foo"], &[]);
     assert_eq!(out.status.code(), Some(1));
-    assert!(stderr(&out).contains("Invalid type foo"));
+    assert!(stderr(&out).contains("invalid value 'foo' for '--type <TYPE>'"));
 }
 
 #[cfg(unix)]
@@ -444,7 +450,7 @@ fn trailing_garbage_fails() {
 fn help_wins_over_later_errors() {
     let out = run(&["-h", "--bogus"], &[]);
     assert!(out.status.success());
-    assert!(String::from_utf8_lossy(&out.stdout).starts_with("Usage:"));
+    assert!(String::from_utf8_lossy(&out.stdout).contains("Usage:"));
 }
 
 /// Runs the binary with at most 256 MiB of address space.

@@ -127,7 +127,11 @@ pub fn run<R: Read, W: Write, L: Write>(
             Err(e) => return Err(e),
         };
 
-        let name = file_name(&opts.prefix, tex.checksum, image.extension);
+        let name = file_name(
+            opts.prefix.as_encoded_bytes(),
+            tex.checksum,
+            image.extension,
+        );
         tar::write_entry(&mut output, &name, &image.data)
             .map_err(Error::from)
             .context("Could not write file content")?;

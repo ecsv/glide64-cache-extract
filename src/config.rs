@@ -54,25 +54,24 @@ const TEX_BITS: u32 =
 
 const UNSUPPORTED: &str = "set to an unsupported format";
 
-/// Kind of cache file, selects which config bits are valid.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+/// Kind of cache file, selects which config bits are valid. Without a
+/// known kind, the bits of both kinds are valid.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
 pub enum InputType {
-    #[default]
-    Unknown,
     Hires,
     Tex,
 }
 
-fn valid_bits(input_type: InputType) -> u32 {
+fn valid_bits(input_type: Option<InputType>) -> u32 {
     match input_type {
-        InputType::Unknown => HIRES_BITS | TEX_BITS,
-        InputType::Hires => HIRES_BITS,
-        InputType::Tex => TEX_BITS,
+        None => HIRES_BITS | TEX_BITS,
+        Some(InputType::Hires) => HIRES_BITS,
+        Some(InputType::Tex) => TEX_BITS,
     }
 }
 
 /// Config bits which are not known for the given input type.
-pub fn unknown_bits(config: u32, input_type: InputType) -> u32 {
+pub fn unknown_bits(config: u32, input_type: Option<InputType>) -> u32 {
     config & !valid_bits(input_type)
 }
 
@@ -81,7 +80,7 @@ fn bool_str(config: u32, bit: u32) -> &'static str {
 }
 
 /// Human readable description of the config header in Glide64 ini terms.
-pub fn describe(config: u32, input_type: InputType) -> String {
+pub fn describe(config: u32, input_type: Option<InputType>) -> String {
     let testbits = valid_bits(input_type);
     let has = |bits: u32| testbits & bits == bits;
     let mut out = String::from("Config Header:\n");
@@ -173,21 +172,27 @@ mod tests {
 
     #[test]
     fn unknown_bits_depend_on_type() {
-        assert_eq!(unknown_bits(0, InputType::Unknown), 0);
-        assert_eq!(unknown_bits(0x8000_0000, InputType::Unknown), 0x8000_0000);
-        assert_eq!(unknown_bits(FILTER_MASK, InputType::Hires), FILTER_MASK);
-        assert_eq!(unknown_bits(FILTER_MASK, InputType::Tex), 0);
-        assert_eq!(unknown_bits(TILE_HIRESTEX, InputType::Tex), TILE_HIRESTEX);
-        assert_eq!(unknown_bits(TILE_HIRESTEX, InputType::Hires), 0);
-        assert_eq!(unknown_bits(COMPRESSION_MASK, InputType::Hires), 0);
-        assert_eq!(unknown_bits(COMPRESSION_MASK, InputType::Tex), 0);
+        assert_eq!(unknown_bits(0, None), 0);
+        assert_eq!(unknown_bits(0x8000_0000, None), 0x8000_0000);
+        assert_eq!(
+            unknown_bits(FILTER_MASK, Some(InputType::Hires)),
+            FILTER_MASK
+        );
+        assert_eq!(unknown_bits(FILTER_MASK, Some(InputType::Tex)), 0);
+        assert_eq!(
+            unknown_bits(TILE_HIRESTEX, Some(InputType::Tex)),
+            TILE_HIRESTEX
+        );
+        assert_eq!(unknown_bits(TILE_HIRESTEX, Some(InputType::Hires)), 0);
+        assert_eq!(unknown_bits(COMPRESSION_MASK, Some(InputType::Hires)), 0);
+        assert_eq!(unknown_bits(COMPRESSION_MASK, Some(InputType::Tex)), 0);
     }
 
     #[test]
     fn bits_like_c() {
-        assert_eq!(unknown_bits(!0, InputType::Unknown), 0x8b00_0000);
-        assert_eq!(unknown_bits(!0, InputType::Hires), 0xab50_0fff);
-        assert_eq!(unknown_bits(!0, InputType::Tex), 0xdfaf_0000);
+        assert_eq!(unknown_bits(!0, None), 0x8b00_0000);
+        assert_eq!(unknown_bits(!0, Some(InputType::Hires)), 0xab50_0fff);
+        assert_eq!(unknown_bits(!0, Some(InputType::Tex)), 0xdfaf_0000);
 
         for (config, line) in [
             (0x0000_0000, "ghq_hirs: 0"),
@@ -219,7 +224,7 @@ mod tests {
             (0x2000_0000, "ghq_enht_f16bpp: True"),
             (0x0040_0000, "ghq_enht_gz: True"),
         ] {
-            let s = describe(config, InputType::Unknown);
+            let s = describe(config, None);
             assert!(s.contains(&format!("\t{line}\n")), "{config:#x}: {s}");
         }
     }
@@ -228,7 +233,7 @@ mod tests {
     fn describe_hires() {
         let config = RICE_HIRESTEXTURES | COMPRESS_HIRESTEX | S3TC_COMPRESSION | GZ_HIRESTEXCACHE;
         assert_eq!(
-            describe(config, InputType::Hires),
+            describe(config, Some(InputType::Hires)),
             "Config Header:\n\
              \tghq_hirs: 1\n\
              \tghq_hirs_cmpr: True\n\
@@ -245,7 +250,7 @@ mod tests {
     fn describe_tex() {
         let config = SHARP_FILTER_2 | HQ4X_ENHANCEMENT | FORCE16BPP_TEX;
         assert_eq!(
-            describe(config, InputType::Tex),
+            describe(config, Some(InputType::Tex)),
             "Config Header:\n\
              \tghq_fltr: 6\n\
              \tghq_enht: 8\n\
@@ -259,7 +264,7 @@ mod tests {
     #[test]
     fn describe_unsupported_values() {
         let config = 0x0003_0000 | 0x5 | 0x800 | COMPRESS_HIRESTEX | 0x2000;
-        let s = describe(config, InputType::Unknown);
+        let s = describe(config, None);
         assert!(s.contains("\tghq_hirs: set to an unsupported format\n"));
         assert!(s.contains("\tghq_cmpr: set to an unsupported format\n"));
         assert!(s.contains("\tghq_fltr: set to an unsupported format\n"));
@@ -268,9 +273,9 @@ mod tests {
 
     #[test]
     fn describe_compression_only_with_compressed_hires() {
-        let s = describe(FXT1_COMPRESSION, InputType::Unknown);
+        let s = describe(FXT1_COMPRESSION, None);
         assert!(!s.contains("ghq_cmpr"));
-        let s = describe(FXT1_COMPRESSION | COMPRESS_HIRESTEX, InputType::Unknown);
+        let s = describe(FXT1_COMPRESSION | COMPRESS_HIRESTEX, None);
         assert!(s.contains("\tghq_cmpr: 1\n"));
     }
 
@@ -286,7 +291,7 @@ mod tests {
             (LQ2XS_ENHANCEMENT, "7"),
             (HQ4X_ENHANCEMENT, "8"),
         ] {
-            let s = describe(bits, InputType::Tex);
+            let s = describe(bits, Some(InputType::Tex));
             assert!(s.contains(&format!("\tghq_enht: {value}\n")), "{bits:#x}");
         }
     }
