@@ -8,6 +8,15 @@ glide64_cache_extract
 glide64_cache_extract is a debugging tool used to extract the content of a
 Glide64 texture cache and to show extra information about the content.
 
+BUILD
+=====
+
+glide64_cache_extract is written in Rust and can be built and installed
+using cargo::
+
+  $ cargo build --release
+  $ cargo install --locked --path .
+
 USAGE
 =====
 
@@ -18,7 +27,7 @@ stdin. The compressed files are usually named ``*_HIRESTEXTURES.dat`` and
 The input and output files can also be specified using --input and --output. The
 input will not be extracted (can be done using gunzip).
 
-Extra information about the content and errors are printed on stdout.::
+Extra information about the content and errors are printed on stderr::
 
   $ zcat MUPEN64PLUS.dat | glide64_cache_extract -vv --bitmapv5 \
     --prefix MUPEN64PLUS | tar x
@@ -36,10 +45,9 @@ More information about the parameters can be requested using::
 CONTRIBUTING
 ============
 
-Patches can be sent to the author. Please follow the Linux CodingStyle. A quick
-check can be done using::
+Patches can be sent to the author. A quick check can be done using::
 
-  $ ./scripts/checkpatch.pl --strict --ignore LONG_LINE,NEW_TYPEDEFS,CAMELCASE \
-    -q $PATCH
-  $ make CC=cgcc
-  $ cppcheck --enable=all .
+  $ cargo fmt --check
+  $ cargo clippy --all-targets -- -D warnings
+  $ cargo test
+  $ reuse lint

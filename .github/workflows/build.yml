@@ -10,11 +10,29 @@ jobs:
   run:
     runs-on: ubuntu-latest
     steps:
-      - name: Install dependencies
+      - uses: actions/checkout@v4
+      - name: Install toolchain
         run: |
-          sudo apt update
-          sudo apt install -y zlib1g-dev
-      - uses: actions/checkout@v3
+          rustup toolchain install stable --profile minimal --component clippy,rustfmt
+          rustup default stable
+      - name: Format
+        run: cargo fmt --check
+      - name: Clippy
+        run: cargo clippy --locked --all-targets -- -D warnings
+      - name: Build
+        run: cargo build --locked
       - name: Test
+        run: cargo test --locked
+
+  msrv:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install toolchain
         run: |
-          make clean && LDFLAGS="-Wl,--no-add-needed -Wl,--no-undefined" make V=1
+          rustup toolchain install 1.85 --profile minimal
+          rustup default 1.85
+      - name: Build
+        run: cargo build --locked
+      - name: Test
+        run: cargo test --locked
